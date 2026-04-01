@@ -1,0 +1,238 @@
+NetPlay2 Project Summary
+
+1) What this project is
+- NetPlay2 is a badminton facility web app where users can:
+  - register/login
+  - view courts (static catalog in the frontend)
+  - book courts (creates Booking records in the backend)
+  - submit and view reviews (Review records in the backend)
+  - manage their profile and membership plan (User records in the backend)
+- There is also an "Admin Portal" page in the frontend, but its admin data loading is currently a placeholder.
+
+2) Repository layout (main parts)
+- Frontend (root)
+  - `src/` contains the React app and UI pages/components.
+  - `vite.config.js` configures a dev proxy so the frontend can call backend routes via `/api/...`.
+  - Styling uses Tailwind CSS.
+- Backend (separate Express app under `server/`)
+  - `server/index.js` is the Express entrypoint.
+  - `server/routes/*` define the REST API routes mounted under `/api`.
+  - `server/controllers/*` implement the logic for each route.
+  - `server/models/*` define the MongoDB/Mongoose schemas.
+  - `server/config/db.js` connects to MongoDB using `MONGO_URI`.
+
+3) Frontend tech stack
+- React (package.json root dependencies):
+  - `react`, `react-dom`
+  - `react-router-dom` for SPA routing
+  - `react-toastify` for notifications
+  - `framer-motion` for animations
+  - `lucide-react` icons
+- Styling:
+  - Tailwind CSS with config in `tailwind.config.js`
+
+4) Backend tech stack
+- Express + middleware:
+  - `express`, `cors`, `helmet`
+  - `express-mongo-sanitize`, `xss-clean`
+  - `morgan` is enabled only when `NODE_ENV === "development"`
+- Database + auth:
+  - MongoDB via `mongoose`
+  - Password hashing: `bcryptjs`
+  - Authentication: JWT (`jsonwebtoken`)
+    - Token is sent by the frontend as `Authorization: Bearer <token>`
+    - `server/middleware/auth.js` verifies JWT and loads the current user into `req.user`
+
+5) How frontend calls the backend (request flow)
+- In development, the frontend uses Vite dev server proxy:
+  - `vite.config.js` proxies any request to `/api` to `http://127.0.0.1:5000`
+- On the React side, API calls are made using relative paths like:
+  - `fetch('/api/auth/login', ...)`
+  - `fetch('/api/bookings', ...)`
+  - `fetch('/api/reviews', ...)`
+- On the backend side, `server/index.js` mounts routers:
+  - `/api/auth` -> `server/routes/auth.js`
+  - `/api/users` -> `server/routes/users.js`
+  - `/api/bookings` -> `server/routes/bookings.js`
+  - `/api/payments` -> `server/routes/payments.js`
+  - `/api/reviews` -> `server/routes/reviews.js`
+
+6) Frontend routes (pages)
+- `/` -> Home page (pure marketing UI, no backend calls)
+- `/login` -> Login form (calls `POST /api/auth/login`)
+- `/register` -> Registration form (calls `POST /api/auth/register`)
+- `/dashboard` -> UserDashboard
+  - loads bookings from `GET /api/bookings`
+  - updates profile via `PUT /api/users/profile`
+  - membership selection via `PUT /api/users/membership`
+  - shows a membership modal when `user.membership === "none"`
+- `/admin` -> AdminDashboard
+  - currently renders placeholders (no real admin API calls yet)
+- `/book` -> BookCourt
+  - booking UI calculates `duration` and `totalPrice` from the selected slot
+  - creates bookings via `POST /api/bookings`
+- `/courts` -> Courts catalog
+  - uses static `src/data/courts.js` (no backend fetch)
+- `/courts/:id` -> CourtDetail
+  - also static from `src/data/courts.js`
+- `/reviews` -> Reviews page
+  - loads reviews from `GET /api/reviews`
+  - creates review via `POST /api/reviews` (requires login)
+
+7) Backend API surface (routes + behavior)
+
+7.1 Authentication
+- `POST /api/auth/register`
+  - Public
+  - Expects user fields:
+    `firstName, middleName, lastName, email, password, phone, address, gender, languages, hobbies`
+  - Creates a new MongoDB User (email and phone are unique).
+  - Returns: `{ success: true, token, user }`
+- `POST /api/auth/login`
+  - Public
+  - Expects: `{ email, password }`
+  - Finds user by email and validates password.
+  - Returns: `{ success: true, token, user }`
+- `GET /api/auth/me`
+  - Private
+  - Requires `Authorization: Bearer <token>`
+  - Returns current user: `{ success: true, data: user }`
+
+7.2 Users
+- All routes under `server/routes/users.js` are protected by `protect` middleware.
+- `GET /api/users/profile`
+  - Private
+  - Returns current user (`data: user`)
+- `PUT /api/users/profile`
+  - Private
+  - Updates only:
+    - `name` (mapped from `req.body.name`)
+    - `phone` (mapped from `req.body.phone`)
+  - Note: the User model uses `firstName/middleName/lastName`, not a single `name` field.
+    - Frontend components (for example `UserDashboard`) read `user.name`, and edit profile uses `editData.name`.
+    - With the current backend schema, `user.name` may be undefined unless Mongoose virtuals are added (not present in the inspected schema).
+    - Similarly, `updateProfile` writes `name` even though the schema does not define it, so the profile update may not behave as the frontend expects.
+- `PUT /api/users/membership`
+  - Private
+  - Expects: `{ plan }`
+  - Valid plans: `none, basic, premium, pro`
+  - Updates `user.membership`
+- Admin-only:
+  - `authorize('admin')` is applied after the initial protected routes
+  - Admin can `GET /api/users`, `POST /api/users`, and `GET/PUT/DELETE /api/users/:id`
+
+7.3 Bookings
+- Protected (requires JWT).
+- `POST /api/bookings`
+  - Creates a booking
+  - Backend sets `req.body.user = req.user.id`
+  - Writes a Booking with:
+    `courtNumber, date, startTime, endTime, duration, totalPrice, status/paymentStatus defaults`
+  - NOTE: Overlapping bookings are not checked (there is a "Future Check" comment but no implementation).
+- `GET /api/bookings`
+  - If role is not admin: returns only bookings where `user === req.user.id`
+  - If admin: returns all bookings and populates `user` fields (name/email/phone)
+- `GET /api/bookings/:id`
+  - Owner can access their booking
+  - Admin can access any booking (also via role check)
+- `PUT /api/bookings/:id`
+  - Owner/admin can update
+- `DELETE /api/bookings/:id`
+  - Owner/admin can delete
+
+7.4 Payments (currently mock backend logic)
+- Protected routes.
+- `POST /api/payments/process`
+  - Expects: `{ bookingId, paymentMethod }`
+  - Checks booking exists and is owned by the current user
+  - If already paid, it errors
+  - Uses mock logic:
+    - "success" about 95% of the time
+  - On success:
+    - creates a Payment record
+    - updates the Booking:
+      - `paymentStatus = 'paid'`
+      - `status = 'confirmed'`
+  - Returns: `{ success: true, message, data: payment }`
+- `GET /api/payments`
+  - If not admin: returns user payments with `booking` populated
+  - If admin: returns all payments and also populates payment.user (name/email)
+
+7.5 Reviews
+- `GET /api/reviews` is public.
+  - Returns all reviews sorted by `createdAt` descending
+  - Populates `review.user` with `name`
+- `POST /api/reviews` is protected.
+  - Expects: `{ rating, title, text, courtName }`
+  - `courtName` defaults to `General`
+  - Returns: created review populated with user name
+
+8) Backend data models (Mongoose schemas)
+- `User`
+  - Names: `firstName`, `middleName`, `lastName`
+  - Auth:
+    - `email` (unique)
+    - `password` (hashed, not selected by default)
+    - `phone` (unique, must be exactly 10 digits)
+  - Profile:
+    - `address` fields: country/state/city
+    - `gender`: Male/Female/Other
+    - `languages`: string array
+    - `hobbies`: string array with validator requiring at least 3 items
+  - Authorization:
+    - `role`: `user` or `admin`
+    - `membership`: `none`, `basic`, `premium`, `pro`
+- `Booking`
+  - References a user (`user` ObjectId -> `User`)
+  - Court/time:
+    - `courtNumber` (1..12)
+    - `date` (Date)
+    - `startTime`, `endTime` (strings)
+    - `duration` (hours, number)
+  - Status fields:
+    - `status`: `pending`, `confirmed`, `cancelled`, `completed`
+    - `paymentStatus`: `unpaid`, `paid`, `refunded`
+  - `totalPrice` (number)
+- `Payment`
+  - References a user and booking
+  - `amount`, `currency` (default INR)
+  - `status`: pending/successful/failed/refunded
+  - `transactionId` required
+  - `paymentMethod`: card/upi/netbanking/wallet
+- `Review`
+  - References user
+  - `courtName` default `General`
+  - `rating` 1..5
+  - `title` (max 100)
+  - `text` (max 500)
+- `Notification`
+  - Exists as a model, but there are no routes/controllers using it in the current code.
+
+9) Error handling and response shape
+- Backend has a centralized error handler (`server/middleware/error.js`).
+- On errors, it returns JSON with `success: false` and (in the current implementation) it does NOT include a structured `error`/message field in the response body.
+- Some frontend code tries to read `data.error`, so error messages shown to users may fall back to generic strings.
+
+10) Local configuration (.env)
+- Backend uses `server/.env` and loads it with `dotenv.config()` in `server/index.js`.
+- Important env vars referenced by code:
+  - `PORT` (defaults to 5000)
+  - `NODE_ENV`
+  - `MONGO_URI`
+  - `JWT_SECRET`
+  - `JWT_EXPIRE`
+- The `.env` file also includes many additional keys (OpenAI/Stripe/Cloudinary/Redis/Email/Google Maps).
+  - The currently inspected backend routes/controllers do not show direct usage of all of them.
+- Security note: the repository contains real-looking secret values in `server/.env`. If this is not intended, those should be rotated and secrets removed from source control.
+
+11) How to run (expected dev workflow)
+- Frontend:
+  - `npm run dev` (from project root)
+  - Starts Vite dev server and proxies `/api` to the backend.
+- Backend:
+  - In `server/`:
+    - `npm run dev` (nodemon) or `npm run start` (node index.js)
+  - Must have MongoDB reachable at `MONGO_URI`.
+
+If you want, tell me what you want to verify next (for example: "which UI pages call which API routes", or "how bookings/payment data is represented end-to-end"), and I will expand the summary accordingly.
+
