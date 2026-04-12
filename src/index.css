@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* LIGHT MODE: Clean Green Sports Theme */
+    --background: 248 250 252; /* Off-white */
+    --foreground: 2 44 34; /* Very dark green text (emerald-950) */
+    
+    --primary: 21 128 61; /* Solid green (green-700) for contrast on light */
+    --primary-foreground: 255 255 255;
+    
+    --secondary: 255 255 255;
+    --secondary-foreground: 2 44 34;
+    
+    --accent: 34 197 94; /* Emerald-500 */
+    --accent-foreground: 255 255 255;
+
+    --muted: 220 252 231; /* Light green tint (green-100) */
+    --muted-foreground: 22 101 52; /* green-800 */
+    
+    --border: 187 247 208; /* green-200 */
+    --input: 255 255 255;
+    --ring: 21 128 61;
+    
+    --ambient-glow: rgba(34, 197, 94, 0.05);
+  }
+
+  /* DARK MODE: The original Neon Green Sports Theme */
+  .dark {
+    --background: 5 16 9; /* Very dark green, almost black */
+    --foreground: 243 244 246; /* Gray-100 */
+    
+    --primary: 57 255 20; /* Neon Green */
+    --primary-foreground: 0 0 0;
+    
+    --secondary: 18 53 36; /* Dark Green */
+    --secondary-foreground: 229 231 235;
+    
+    --accent: 34 197 94; /* Emerald-500 */
+    --accent-foreground: 255 255 255;
+
+    --muted: 20 40 25;
+    --muted-foreground: 148 163 184;
+    
+    --border: 22 101 52; /* Green-800 */
+    --input: 18 53 36;
+    --ring: 57 255 20;
+    
+    --ambient-glow: rgba(57, 255, 20, 0.1);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground tracking-wide transition-colors duration-500 ease-in-out;
+    background-image: 
+      radial-gradient(circle at 15% 50%, var(--ambient-glow), transparent 25%),
+      radial-gradient(circle at 85% 30%, var(--ambient-glow), transparent 25%);
+    background-attachment: fixed;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@layer utilities {
+  .text-glow {
+    text-shadow: 0 0 10px rgba(var(--primary) / 0.5), 0 0 20px rgba(var(--primary) / 0.3);
+  }
+  
+  .box-glow {
+    box-shadow: 0 0 15px rgba(var(--primary) / 0.2), 0 0 30px rgba(var(--primary) / 0.1);
+  }
+  
+  .box-glow-hover:hover {
+    box-shadow: 0 0 25px rgba(var(--primary) / 0.4), 0 0 50px rgba(var(--primary) / 0.2);
+    transform: translateY(-5px);
+  }
+  
+  .glass-card {
+    @apply bg-secondary/80 backdrop-blur-md border border-border/50 shadow-lg transition-colors duration-500;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: rgb(var(--background)); 
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--border)); 
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--primary)); 
+}
